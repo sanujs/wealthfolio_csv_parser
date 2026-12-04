@@ -7,9 +7,14 @@ import pytest
 EXAMPLE = Path(__file__).parent / "fixtures" / "example" / "input.csv"
 
 
-def test_gui_loads_a_file() -> None:
+def test_gui_loads_a_file(monkeypatch: pytest.MonkeyPatch) -> None:
     tk = pytest.importorskip("tkinter")
+    from wfnorm import pipeline
     from wfnorm.gui import App
+    from wfnorm.parsers._example import ExampleBroker
+
+    # The example parser is unregistered; let auto-detect see it for this test.
+    monkeypatch.setattr(pipeline, "all_parsers", lambda: (ExampleBroker(),))
 
     try:
         root = tk.Tk()

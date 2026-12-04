@@ -1,7 +1,11 @@
 """Example parser for a made-up broker. Copy this file to start a real one.
 
-The format it reads is in tests/fixtures/example/input.csv. Delete this
-module (and that fixture folder) once you have a real parser.
+The leading underscore keeps the registry from loading it, so it never shows
+up in the broker list or claims a file during auto-detect. Your copy, named
+after the broker without an underscore, is picked up automatically.
+
+The format it reads is in tests/fixtures/example/input.csv, which the tests
+use to exercise the shared parsing code.
 """
 
 from __future__ import annotations

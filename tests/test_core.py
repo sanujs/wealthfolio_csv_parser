@@ -4,9 +4,11 @@ from pathlib import Path
 
 import pytest
 
+from wfnorm import pipeline
 from wfnorm.cleaning import parse_date, parse_decimal
 from wfnorm.cli import main
 from wfnorm.model import Holding, Severity
+from wfnorm.parsers._example import ExampleBroker
 from wfnorm.parsers.base import TableParser
 from wfnorm.pipeline import NormalizeError, issues_path_for, normalize
 from wfnorm.reader import read_rows
@@ -82,15 +84,23 @@ def test_writer_never_uses_scientific_notation() -> None:
     assert row == ["2025-01-15", "X", "1000", "0.00000001", "USD"]
 
 
-def test_registry_finds_example_parser() -> None:
-    assert "Example Broker" in [parser.name for parser in all_parsers()]
-    assert get_parser("example broker").name == "Example Broker"
+def test_registry_hides_example_parser() -> None:
+    names = [parser.name for parser in all_parsers()]
+    assert names  # the real brokers are found
+    assert "Example Broker" not in names
+    with pytest.raises(KeyError):
+        get_parser("example broker")
     with pytest.raises(KeyError):
         get_parser("nope")
 
 
+def test_example_is_never_auto_detected() -> None:
+    with pytest.raises(NormalizeError, match="No broker parser"):
+        normalize(EXAMPLE, as_of=DAY)
+
+
 def test_pipeline_reports_every_dropped_row() -> None:
-    result = normalize(EXAMPLE, as_of=DAY)
+    result = normalize(EXAMPLE, ExampleBroker(), as_of=DAY)
     assert result.parser_name == "Example Broker"
     assert [h.symbol for h in result.holdings] == ["MSFT", "VOO", "$CASH"]
     # The file's own "As of" date wins over as_of.
@@ -131,14 +141,20 @@ def test_unrecognised_file_is_a_clear_error(tmp_path: Path) -> None:
         normalize(path)
 
 
-def test_cli_writes_output_and_issues(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+def test_cli_writes_output_and_issues(
+    tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert main(["--list-brokers"]) == 0
+    assert "Example Broker" not in capsys.readouterr().out
+
+    # The example parser is unregistered; let auto-detect see it for this test.
+    monkeypatch.setattr(pipeline, "all_parsers", lambda: (ExampleBroker(),))
     output = tmp_path / "out.csv"
     assert main([str(EXAMPLE), "-o", str(output)]) == 1  # the fixture has rejected rows
     assert output.exists() and issues_path_for(output).exists()
     assert "3 holdings, 2 errors, 1 skipped" in capsys.readouterr().out
 
     assert main([str(tmp_path / "missing.csv")]) == 2
-    assert main(["--list-brokers"]) == 0
 
 
 def test_stop_at_blank_row_ignores_footer(tmp_path: Path) -> None:

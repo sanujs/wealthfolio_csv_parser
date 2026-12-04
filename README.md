@@ -20,7 +20,7 @@ uv run pytest
 ```sh
 uv run wfnorm-gui                         # the window
 uv run wfnorm positions.csv               # writes positions_wealthfolio.csv
-uv run wfnorm positions.csv -o out.csv --broker "Example Broker" --date 2025-01-31
+uv run wfnorm positions.csv -o out.csv --broker "RBC Broker" --date 2025-01-31
 uv run wfnorm --list-brokers
 ```
 
@@ -43,7 +43,9 @@ used; it defaults to today, so change it if the export is older.
 
 ## Adding a broker
 
-1. Copy `src/wfnorm/parsers/example.py` to `src/wfnorm/parsers/<broker>.py`.
+1. Copy `src/wfnorm/parsers/_example.py` to `src/wfnorm/parsers/<broker>.py`.
+   Drop the underscore: modules starting with `_` are not registered, which
+   is what keeps the example out of the broker list and auto-detect.
 2. Set `name` and `required_columns`. The columns are used to find the header
    row and to auto-detect the broker, so choose a set unique to that broker.
 3. Write `parse_row`. It receives one row as `{header: cell}` and returns a
