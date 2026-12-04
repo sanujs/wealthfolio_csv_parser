@@ -6,7 +6,18 @@ without manual column mapping or clean-up.
 
 Everything runs locally. No data leaves the machine.
 
-## Setup
+## Installing on Windows
+
+1. Download `wfnorm.exe` from the
+   [latest release](https://github.com/sanujs/wealthfolio_csv_parser/releases/latest).
+2. Double-click it. There is no installer; the exe is the whole app. Move it
+   wherever you like (e.g. Desktop or Documents).
+3. The first time, Windows may show *"Windows protected your PC"* because the
+   exe is not code-signed. Click **More info**, then **Run anyway**.
+
+To update, download the newer `wfnorm.exe` and replace the old one.
+
+## Setup (development)
 
 Requires [uv](https://docs.astral.sh/uv/).
 
@@ -77,8 +88,16 @@ there to test locally without committing them.
 
 PyInstaller cannot cross-compile, so the `.exe` has to be built on Windows.
 
-- **GitHub Actions:** run the *Build Windows executable* workflow, or push a
-  `v*` tag. The exe is attached to the run as the `wfnorm-windows` artifact.
+- **Release (GitHub Actions):** push a version tag. The workflow runs the
+  tests, builds the exe, and publishes it as a GitHub release:
+
+  ```sh
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+
+  Running the *Build Windows executable* workflow by hand builds the exe
+  without releasing it; download it from the run's `wfnorm-windows` artifact.
 - **On a Windows machine:**
 
   ```sh
