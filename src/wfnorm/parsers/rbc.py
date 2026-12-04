@@ -4,7 +4,7 @@ Above the holdings table the file has a "Balances as of <Mon D, YYYY>" line,
 which dates every holding, and a balances table with one row per currency;
 each row's Cash column becomes a $CASH holding in that currency. The
 holdings table ends at the first blank row; the disclaimer footer below it
-is ignored. Holdings are recorded in CAD.
+is ignored. Each holding takes its currency from the Currency column.
 
 Real exports for testing go in tests/fixtures/private-*/ (gitignored).
 """
@@ -62,7 +62,7 @@ class RBCBroker(TableParser):
             symbol=row["Symbol"],
             quantity=parse_decimal(row["Quantity"]),
             avg_cost=parse_decimal(row["Average Cost"]),
-            currency="CAD",
+            currency=row["Currency"].strip().upper(),
         )
 
     #: Header of the per-currency balances table printed above the holdings.

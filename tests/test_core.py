@@ -10,6 +10,7 @@ from wfnorm.cli import main
 from wfnorm.model import Holding, Severity
 from wfnorm.parsers._example import ExampleBroker
 from wfnorm.parsers.base import TableParser
+from wfnorm.parsers.rbc import RBCBroker
 from wfnorm.pipeline import NormalizeError, issues_path_for, normalize
 from wfnorm.reader import read_rows
 from wfnorm.registry import all_parsers, get_parser
@@ -176,3 +177,26 @@ def test_stop_at_blank_row_ignores_footer(tmp_path: Path) -> None:
     assert issues[0].severity is Severity.SKIPPED
     assert issues[0].source_line == 7
     assert "ignored 2 rows" in issues[0].message
+
+
+def test_rbc_holdings_use_their_own_currency(tmp_path: Path) -> None:
+    columns = RBCBroker.required_columns
+    blank = dict.fromkeys(columns, "")
+
+    def line(**values: str) -> str:
+        return ",".join({**blank, **values}[column] for column in columns)
+
+    path = tmp_path / "rbc.csv"
+    path.write_text(
+        "\n".join(
+            [
+                '"Balances as of Jan 31, 2025"',
+                ",".join(columns),
+                line(Symbol="AAPL", Quantity="5", Currency="USD", **{"Average Cost": "150"}),
+                line(Symbol="RY", Quantity="10", Currency="CAD", **{"Average Cost": "120"}),
+            ]
+        )
+        + "\n"
+    )
+    result = normalize(path, RBCBroker())
+    assert [(h.symbol, h.currency) for h in result.holdings] == [("AAPL", "USD"), ("RY", "CAD")]
