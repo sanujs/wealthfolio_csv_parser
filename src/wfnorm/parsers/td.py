@@ -1,7 +1,11 @@
-"""Example parser for a made-up broker. Copy this file to start a real one.
+"""Parser for TD holdings exports.
 
-The format it reads is in tests/fixtures/example/input.csv. Delete this
-module (and that fixture folder) once you have a real parser.
+The file starts with an "As of Date,<YYYY-MM-DD HH:MM:SS>" line, which dates
+every holding, and has a "Cash,<amount>" line above the holdings table that
+becomes a $CASH holding. Rows in the table without a symbol are reported as
+skipped. All holdings and cash are recorded in CAD.
+
+Real exports for testing go in tests/fixtures/private-*/ (gitignored).
 """
 
 from __future__ import annotations

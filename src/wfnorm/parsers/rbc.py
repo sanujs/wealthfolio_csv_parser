@@ -1,7 +1,12 @@
-"""Example parser for a made-up broker. Copy this file to start a real one.
+"""Parser for RBC holdings exports.
 
-The format it reads is in tests/fixtures/example/input.csv. Delete this
-module (and that fixture folder) once you have a real parser.
+Above the holdings table the file has a "Balances as of <Mon D, YYYY>" line,
+which dates every holding, and a balances table with one row per currency;
+each row's Cash column becomes a $CASH holding in that currency. The
+holdings table ends at the first blank row; the disclaimer footer below it
+is ignored. Holdings are recorded in CAD.
+
+Real exports for testing go in tests/fixtures/private-*/ (gitignored).
 """
 
 from __future__ import annotations
