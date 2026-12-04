@@ -1,0 +1,4 @@
+date,symbol,quantity,avgCost,currency
+2025-01-31,MSFT,10,380.50,USD
+2025-01-31,VOO,2.5,200.00,USD
+2025-01-31,$CASH,1000.00,,USD

@@ -1,0 +1,162 @@
+import datetime as dt
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from wfnorm.cleaning import parse_date, parse_decimal
+from wfnorm.cli import main
+from wfnorm.model import Holding, Severity
+from wfnorm.parsers.base import TableParser
+from wfnorm.pipeline import NormalizeError, issues_path_for, normalize
+from wfnorm.reader import read_rows
+from wfnorm.registry import all_parsers, get_parser
+from wfnorm.validate import validate
+from wfnorm.writer import to_row
+
+EXAMPLE = Path(__file__).parent / "fixtures" / "example" / "input.csv"
+DAY = dt.date(2025, 1, 15)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("1,234.50", "1234.50"),
+        ("$380.50", "380.50"),
+        ("($3,809.95)", "-3809.95"),
+        ("-12.5", "-12.5"),
+        ("12.5-", "-12.5"),
+        ("€ 1 000.25", "1000.25"),
+        ("100.00 USD", "100.00"),
+        ("0.00000001", "0.00000001"),
+    ],
+)
+def test_parse_decimal(text: str, expected: str) -> None:
+    assert parse_decimal(text) == Decimal(expected)
+
+
+def test_parse_decimal_decimal_comma() -> None:
+    assert parse_decimal("1.234,50", decimal_comma=True) == Decimal("1234.50")
+
+
+@pytest.mark.parametrize("text", ["", "  ", "-", "--", None])
+def test_parse_decimal_blank_is_none(text: str | None) -> None:
+    assert parse_decimal(text) is None
+
+
+@pytest.mark.parametrize("text", ["abc", "1.2.3", "12x"])
+def test_parse_decimal_rejects_garbage(text: str) -> None:
+    with pytest.raises(ValueError, match="not a number"):
+        parse_decimal(text)
+
+
+def test_parse_date() -> None:
+    assert parse_date(" 15/01/2025 ", ["%Y-%m-%d", "%d/%m/%Y"]) == DAY
+    with pytest.raises(ValueError, match="does not match"):
+        parse_date("01/15/2025", ["%d/%m/%Y"])
+
+
+def test_reader_handles_bom_semicolons_and_cp1252(tmp_path: Path) -> None:
+    path = tmp_path / "in.csv"
+    path.write_bytes("﻿Datum;Betrag\r\n\r\n01.02.2025;1,50\r\n".encode())
+    rows = read_rows(path)
+    assert [row.cells for row in rows] == [("Datum", "Betrag"), ("01.02.2025", "1,50")]
+    assert [row.line for row in rows] == [1, 3]
+
+    path.write_bytes("Name,Value\nCaf\xe9,1\n".encode("latin-1"))
+    assert read_rows(path)[1].cells == ("Café", "1")
+
+
+def test_validate() -> None:
+    assert validate(Holding("MSFT", Decimal("10"), Decimal("380.5"), "USD", DAY)) == []
+    assert validate(Holding("$CASH", Decimal("1000"), date=DAY)) == []
+    assert validate(Holding("", Decimal("1"), date=DAY))
+    assert validate(Holding("MSFT", None, date=DAY))
+    assert validate(Holding("MSFT", Decimal("1")))  # no date
+    assert validate(Holding("MSFT", Decimal("1"), Decimal("-1"), date=DAY))
+    assert validate(Holding("MSFT", Decimal("1"), currency="usd", date=DAY))
+
+
+def test_writer_never_uses_scientific_notation() -> None:
+    row = to_row(Holding("X", Decimal("1E+3"), Decimal("1E-8"), "USD", DAY))
+    assert row == ["2025-01-15", "X", "1000", "0.00000001", "USD"]
+
+
+def test_registry_finds_example_parser() -> None:
+    assert "Example Broker" in [parser.name for parser in all_parsers()]
+    assert get_parser("example broker").name == "Example Broker"
+    with pytest.raises(KeyError):
+        get_parser("nope")
+
+
+def test_pipeline_reports_every_dropped_row() -> None:
+    result = normalize(EXAMPLE, as_of=DAY)
+    assert result.parser_name == "Example Broker"
+    assert [h.symbol for h in result.holdings] == ["MSFT", "VOO", "$CASH"]
+    # The file's own "As of" date wins over as_of.
+    assert {h.date for h in result.holdings} == {dt.date(2025, 1, 31)}
+    assert result.fallback_date is None
+    by_line = {issue.source_line: issue for issue in result.issues}
+    assert by_line[8].severity is Severity.ERROR  # no quantity
+    assert by_line[9].severity is Severity.ERROR  # "1x" is not a number
+    assert by_line[10].severity is Severity.SKIPPED  # totals row
+    assert by_line[8].raw[0] == "TSLA"
+
+
+class Undated(TableParser):
+    name = "Undated"
+    required_columns = ("Ticker", "Units")
+
+    def parse_row(self, row: dict[str, str]) -> Holding:
+        return Holding(row["Ticker"], parse_decimal(row["Units"]))
+
+
+def test_as_of_dates_files_without_a_date(tmp_path: Path) -> None:
+    path = tmp_path / "undated.csv"
+    path.write_text("Ticker,Units\nMSFT,3\n")
+
+    dated = normalize(path, Undated(), as_of=DAY)
+    assert [h.date for h in dated.holdings] == [DAY]
+    assert dated.fallback_date == DAY
+
+    undated = normalize(path, Undated())
+    assert undated.holdings == []
+    assert "date is required" in undated.issues[0].message
+
+
+def test_unrecognised_file_is_a_clear_error(tmp_path: Path) -> None:
+    path = tmp_path / "other.csv"
+    path.write_text("a,b\n1,2\n")
+    with pytest.raises(NormalizeError, match="No broker parser"):
+        normalize(path)
+
+
+def test_cli_writes_output_and_issues(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    output = tmp_path / "out.csv"
+    assert main([str(EXAMPLE), "-o", str(output)]) == 1  # the fixture has rejected rows
+    assert output.exists() and issues_path_for(output).exists()
+    assert "3 holdings, 2 errors, 1 skipped" in capsys.readouterr().out
+
+    assert main([str(tmp_path / "missing.csv")]) == 2
+    assert main(["--list-brokers"]) == 0
+
+
+def test_stop_at_blank_row_ignores_footer(tmp_path: Path) -> None:
+    class Footered(TableParser):
+        name = "Footered"
+        required_columns = ("Symbol", "Qty")
+        stop_at_blank_row = True
+
+        def parse_row(self, row: dict[str, str]) -> Holding:
+            return Holding(symbol=row["Symbol"], quantity=parse_decimal(row["Qty"]))
+
+    path = tmp_path / "in.csv"
+    path.write_text("Title\n\nSymbol,Qty\nAAA,1\nBBB,2\n,,\nDisclaimer line\nMore text,x\n")
+    results = list(Footered().parse(read_rows(path)))
+
+    assert [r.symbol for r in results if isinstance(r, Holding)] == ["AAA", "BBB"]
+    issues = [r for r in results if not isinstance(r, Holding)]
+    assert len(issues) == 1
+    assert issues[0].severity is Severity.SKIPPED
+    assert issues[0].source_line == 7
+    assert "ignored 2 rows" in issues[0].message

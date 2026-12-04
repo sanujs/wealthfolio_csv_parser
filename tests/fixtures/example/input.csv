@@ -1,0 +1,10 @@
+Example Broker - Positions (synthetic data)
+As of 01/31/2025
+
+Symbol,Description,Quantity,Average Cost,Market Value,Currency
+MSFT,Microsoft Corp,10,$380.50,"$4,150.00",USD
+VOO,Vanguard S&P 500 ETF,2.5,$200.00,"$1,300.00",USD
+Cash,Cash & Sweep,,,"$1,000.00",USD
+TSLA,Tesla Inc,,$250.00,$0.00,USD
+BAD,Broken Row,1x,$1.00,$1.00,USD
+Total,,,,"$6,450.00",USD

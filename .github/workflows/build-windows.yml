@@ -1,0 +1,26 @@
+name: Build Windows executable
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run pytest
+      - name: Build wfnorm.exe
+        # collect-submodules: parsers are imported by name at runtime, so
+        # PyInstaller cannot find them by following imports.
+        run: >
+          uv run pyinstaller --noconfirm --onefile --windowed --name wfnorm
+          --collect-submodules wfnorm.parsers packaging/wfnorm_gui.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wfnorm-windows
+          path: dist/wfnorm.exe
+          if-no-files-found: error

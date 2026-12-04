@@ -1,0 +1,34 @@
+[project]
+name = "wfnorm"
+version = "0.1.0"
+description = "Normalize broker holdings CSV exports into a CSV that Wealthfolio imports cleanly."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+wfnorm = "wfnorm.cli:main"
+
+[project.gui-scripts]
+wfnorm-gui = "wfnorm.gui:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "pyinstaller>=6.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
