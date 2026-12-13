@@ -153,8 +153,11 @@ def test_cli_writes_output_and_issues(
     monkeypatch.setattr(pipeline, "all_parsers", lambda: (ExampleBroker(),))
     output = tmp_path / "out.csv"
     assert main([str(EXAMPLE), "-o", str(output)]) == 1  # the fixture has rejected rows
-    assert output.exists() and issues_path_for(output).exists()
+    assert output.exists() and not issues_path_for(output).exists()
     assert "3 holdings, 2 errors, 1 skipped" in capsys.readouterr().out
+
+    assert main([str(EXAMPLE), "-o", str(output), "--debug"]) == 1
+    assert issues_path_for(output).exists()
 
     assert main([str(tmp_path / "missing.csv")]) == 2
 

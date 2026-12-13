@@ -141,12 +141,16 @@ def issues_path_for(output: Path) -> Path:
     return output.with_name(f"{output.stem}_issues.csv")
 
 
-def export(result: Result, output: Path) -> Path | None:
-    """Write the Wealthfolio CSV, plus an issues file when there are any.
+def export(result: Result, output: Path, *, debug: bool = False) -> Path | None:
+    """Write the Wealthfolio CSV.
 
-    Returns the issues file path, or None if there was nothing to report.
+    With `debug`, also write `<output>_issues.csv` listing every skipped or
+    rejected row with its original cells. Returns that file's path, or None
+    if none was written.
     """
     write_holdings(output, result.holdings)
+    if not debug:
+        return None
     issues_path = issues_path_for(output)
     if result.issues:
         write_issues(issues_path, result.issues)

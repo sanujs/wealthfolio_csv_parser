@@ -44,9 +44,11 @@ date,symbol,quantity,avgCost,currency
 2025-01-31,$CASH,1000.00,,USD
 ```
 
-Each run also writes `<output>_issues.csv` if any row was skipped or
-rejected, listing each one with its line number and the reason. Those rows
-are left out of the output.
+Rows that are skipped or rejected are left out of the output; the GUI lists
+them under *Rows left out* and the CLI counts them in its summary. For
+debugging, pass `--debug` (to `wfnorm` or the GUI executable) to also write
+`<output>_issues.csv`, listing each one with its line number, the reason and
+the original cells.
 
 **Snapshot date.** Wealthfolio requires a date on every row, but many
 holdings exports have none. A date found in the file is always used. When

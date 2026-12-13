@@ -1,5 +1,5 @@
 """Command line: wfnorm holdings.csv [-o out.csv] [--broker NAME] [--date YYYY-MM-DD]
-[--cash-currency CUR]"""
+[--cash-currency CUR] [--debug]"""
 
 from __future__ import annotations
 
@@ -36,6 +36,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="currency of the cash balance, for brokers whose files do not state it "
         "(e.g. TD: CAD or USD; default: detected from the holdings)",
     )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="also write <output>_issues.csv listing the rows left out and why",
+    )
     parser.add_argument("--list-brokers", action="store_true", help="list brokers and exit")
     args = parser.parse_args(argv)
 
@@ -54,7 +59,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     output = args.output or default_output(args.input)
-    issues_file = export(result, output)
+    issues_file = export(result, output, debug=args.debug)
     print(result.summary())
     print(f"wrote {output}")
     if issues_file:

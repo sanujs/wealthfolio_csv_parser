@@ -16,9 +16,11 @@ AUTO = "Auto-detect"
 
 
 class App(ttk.Frame):
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(self, root: tk.Tk, *, debug: bool = False) -> None:
         super().__init__(root, padding=12)
         self.root = root
+        #: Also write the issues CSV on export (start the GUI with --debug).
+        self.debug = debug
         self.result: Result | None = None
         self.path_var = tk.StringVar()
         self.broker_var = tk.StringVar(value=AUTO)
@@ -28,7 +30,7 @@ class App(ttk.Frame):
         self.cash_override: str | None = None
         self.status_var = tk.StringVar(value="Choose a broker holdings CSV to begin.")
 
-        root.title("Wealthfolio Holdings Normalizer")
+        root.title("Wealthfolio Holdings Normalizer" + (" (debug)" if debug else ""))
         root.minsize(720, 560)
         self.pack(fill="both", expand=True)
         self.columnconfigure(1, weight=1)
@@ -193,7 +195,7 @@ class App(ttk.Frame):
         if not chosen:
             return
         try:
-            issues_file = export(self.result, Path(chosen))
+            issues_file = export(self.result, Path(chosen), debug=self.debug)
         except OSError as exc:
             messagebox.showerror("Export failed", f"Could not write the file:\n{exc}")
             return
@@ -213,7 +215,7 @@ def main() -> None:
         except (ImportError, AttributeError, OSError):
             pass
     root = tk.Tk()
-    App(root)
+    App(root, debug="--debug" in sys.argv[1:])
     root.mainloop()
 
 
