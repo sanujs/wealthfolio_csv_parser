@@ -23,14 +23,17 @@ class App(ttk.Frame):
         self.path_var = tk.StringVar()
         self.broker_var = tk.StringVar(value=AUTO)
         self.date_var = tk.StringVar(value=dt.date.today().isoformat())
+        self.cash_var = tk.StringVar()
+        #: The cash currency the user picked, or None to use the detected one.
+        self.cash_override: str | None = None
         self.status_var = tk.StringVar(value="Choose a broker holdings CSV to begin.")
 
         root.title("Wealthfolio Holdings Normalizer")
         root.minsize(720, 560)
         self.pack(fill="both", expand=True)
         self.columnconfigure(1, weight=1)
-        self.rowconfigure(4, weight=3)
-        self.rowconfigure(6, weight=1)
+        self.rowconfigure(5, weight=3)
+        self.rowconfigure(7, weight=1)
 
         ttk.Label(self, text="Holdings CSV").grid(row=0, column=0, sticky="w")
         ttk.Entry(self, textvariable=self.path_var, state="readonly").grid(
@@ -46,7 +49,7 @@ class App(ttk.Frame):
             values=[AUTO, *(parser.name for parser in all_parsers())],
         )
         brokers.grid(row=1, column=1, sticky="w", padx=8, pady=(8, 0))
-        brokers.bind("<<ComboboxSelected>>", lambda _event: self.load())
+        brokers.bind("<<ComboboxSelected>>", lambda _event: self.load(new_file=True))
 
         ttk.Label(self, text="Snapshot date").grid(row=2, column=0, sticky="w", pady=8)
         date_row = ttk.Frame(self)
@@ -59,22 +62,29 @@ class App(ttk.Frame):
             side="left", padx=8
         )
 
+        ttk.Label(self, text="Cash currency").grid(row=3, column=0, sticky="w", pady=(0, 8))
+        # Filled by _show_cash_choices with one radio button per currency the
+        # parser allows; holdings always keep the currency of their market.
+        self.cash_row = ttk.Frame(self)
+        self.cash_row.grid(row=3, column=1, columnspan=2, sticky="w", padx=8, pady=(0, 8))
+        self._show_cash_choices(None)
+
         ttk.Label(self, text="Preview of the Wealthfolio CSV").grid(
-            row=3, column=0, columnspan=3, sticky="w"
+            row=4, column=0, columnspan=3, sticky="w"
         )
-        self.preview = self._table(row=4, columns=COLUMNS, width=120)
+        self.preview = self._table(row=5, columns=COLUMNS, width=120)
 
         ttk.Label(self, text="Rows left out").grid(
-            row=5, column=0, columnspan=3, sticky="w", pady=(8, 0)
+            row=6, column=0, columnspan=3, sticky="w", pady=(8, 0)
         )
-        self.issues = self._table(row=6, columns=("line", "severity", "message"), width=80)
+        self.issues = self._table(row=7, columns=("line", "severity", "message"), width=80)
         self.issues.column("message", width=520)
 
         ttk.Label(self, textvariable=self.status_var).grid(
-            row=7, column=0, columnspan=2, sticky="w", pady=(8, 0)
+            row=8, column=0, columnspan=2, sticky="w", pady=(8, 0)
         )
         self.export_button = ttk.Button(self, text="Export…", command=self.save, state="disabled")
-        self.export_button.grid(row=7, column=2, sticky="e", pady=(8, 0))
+        self.export_button.grid(row=8, column=2, sticky="e", pady=(8, 0))
 
     def _table(self, row: int, columns: tuple[str, ...], width: int) -> ttk.Treeview:
         frame = ttk.Frame(self)
@@ -100,13 +110,43 @@ class App(ttk.Frame):
         )
         if chosen:
             self.path_var.set(chosen)
-            self.load()
+            self.load(new_file=True)
 
-    def load(self) -> None:
-        """Parse the chosen file and refresh both tables."""
+    def choose_cash(self) -> None:
+        self.cash_override = self.cash_var.get()
+        self.load()
+
+    def _show_cash_choices(self, result: Result | None) -> None:
+        for child in self.cash_row.winfo_children():
+            child.destroy()
+        if result is None or not result.cash_currencies:
+            text = "Taken from the file" if result else "Shown once a file is loaded"
+            ttk.Label(self.cash_row, text=text).pack(side="left")
+            return
+        self.cash_var.set(result.cash_currency or "")
+        for currency in result.cash_currencies:
+            ttk.Radiobutton(
+                self.cash_row,
+                text=currency,
+                value=currency,
+                variable=self.cash_var,
+                command=self.choose_cash,
+            ).pack(side="left", padx=(0, 8))
+        how = "chosen by you" if result.cash_overridden else "detected from the holdings"
+        ttk.Label(self.cash_row, text=f"({how}; holdings follow their market)").pack(side="left")
+
+    def load(self, *, new_file: bool = False) -> None:
+        """Parse the chosen file and refresh both tables.
+
+        `new_file` (a different file or broker) drops any cash currency the
+        user picked, so the detected one is selected again.
+        """
+        if new_file:
+            self.cash_override = None
         if not self.path_var.get():
             return
         self.result = None
+        self._show_cash_choices(None)
         self.preview.delete(*self.preview.get_children())
         self.issues.delete(*self.issues.get_children())
         self.export_button.configure(state="disabled")
@@ -120,12 +160,15 @@ class App(ttk.Frame):
         choice = self.broker_var.get()
         try:
             parser = None if choice == AUTO else get_parser(choice)
-            result = normalize(Path(self.path_var.get()), parser, as_of=as_of)
+            result = normalize(
+                Path(self.path_var.get()), parser, as_of=as_of, cash_currency=self.cash_override
+            )
         except NormalizeError as exc:
             self.status_var.set(str(exc))
             return
 
         self.result = result
+        self._show_cash_choices(result)
         for holding in result.holdings:
             self.preview.insert("", "end", values=to_row(holding))
         for issue in result.issues:

@@ -1,4 +1,5 @@
-"""Command line: wfnorm holdings.csv [-o out.csv] [--broker NAME] [--date YYYY-MM-DD]"""
+"""Command line: wfnorm holdings.csv [-o out.csv] [--broker NAME] [--date YYYY-MM-DD]
+[--cash-currency CUR]"""
 
 from __future__ import annotations
 
@@ -28,6 +29,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         metavar="YYYY-MM-DD",
         help="snapshot date to use when the file has none (default: today)",
     )
+    parser.add_argument(
+        "-c",
+        "--cash-currency",
+        metavar="CUR",
+        help="currency of the cash balance, for brokers whose files do not state it "
+        "(e.g. TD: CAD or USD; default: detected from the holdings)",
+    )
     parser.add_argument("--list-brokers", action="store_true", help="list brokers and exit")
     args = parser.parse_args(argv)
 
@@ -40,7 +48,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         broker = get_parser(args.broker) if args.broker else None
-        result = normalize(args.input, broker, as_of=args.date)
+        result = normalize(args.input, broker, as_of=args.date, cash_currency=args.cash_currency)
     except (NormalizeError, KeyError) as exc:
         print(f"error: {exc.args[0]}", file=sys.stderr)
         return 2

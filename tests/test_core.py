@@ -11,6 +11,7 @@ from wfnorm.model import Holding, Severity
 from wfnorm.parsers._example import ExampleBroker
 from wfnorm.parsers.base import TableParser
 from wfnorm.parsers.rbc import RBCBroker
+from wfnorm.parsers.td import TDBroker
 from wfnorm.pipeline import NormalizeError, issues_path_for, normalize
 from wfnorm.reader import read_rows
 from wfnorm.registry import all_parsers, get_parser
@@ -200,3 +201,114 @@ def test_rbc_holdings_use_their_own_currency(tmp_path: Path) -> None:
     )
     result = normalize(path, RBCBroker())
     assert [(h.symbol, h.currency) for h in result.holdings] == [("AAPL", "USD"), ("RY", "CAD")]
+
+
+def test_td_holdings_take_currency_from_market(tmp_path: Path) -> None:
+    columns = TDBroker.required_columns
+    blank = dict.fromkeys(columns, "")
+
+    def line(**values: str) -> str:
+        return ",".join({**blank, **values}[column] for column in columns)
+
+    path = tmp_path / "td.csv"
+    path.write_text(
+        "\n".join(
+            [
+                "As of Date,2025-01-31 17:00:00",
+                "Cash,100.00",
+                ",".join(columns),
+                line(Symbol="AAPL", Market="US", Quantity="5", **{"Average Cost": "150"}),
+                line(Symbol="RY", Market="CA", Quantity="10", **{"Average Cost": "120"}),
+                line(Symbol="XYZ", Market="UK", Quantity="1", **{"Average Cost": "1"}),
+            ]
+        )
+        + "\n"
+    )
+    result = normalize(path, TDBroker())
+    assert [(h.symbol, h.currency) for h in result.holdings] == [
+        ("$CASH", "CAD"),
+        ("AAPL", "USD"),
+        ("RY", "CAD"),
+    ]
+    errors = [i for i in result.issues if i.severity is Severity.ERROR]
+    assert len(errors) == 1
+    assert "'UK'" in errors[0].message
+
+
+def _td_export(tmp_path: Path, *holdings: dict[str, str]) -> Path:
+    columns = TDBroker.required_columns
+    blank = dict.fromkeys(columns, "")
+    path = tmp_path / "td.csv"
+    path.write_text(
+        "\n".join(
+            [
+                "As of Date,2025-01-31 17:00:00",
+                "Cash,100.00",
+                ",".join(columns),
+                *(",".join({**blank, **h}[c] for c in columns) for h in holdings),
+            ]
+        )
+        + "\n"
+    )
+    return path
+
+
+def _td_cash_currency(path: Path) -> str:
+    result = normalize(path, TDBroker())
+    return next(h.currency for h in result.holdings if h.symbol == "$CASH")
+
+
+def test_td_cash_is_usd_when_every_holding_is_us(tmp_path: Path) -> None:
+    us = {"Symbol": "AAPL", "Market": "US", "Quantity": "5", "Average Cost": "150"}
+    msft = {**us, "Symbol": "MSFT"}
+    assert _td_cash_currency(_td_export(tmp_path, us, msft)) == "USD"
+
+
+def test_td_cash_is_cad_when_any_holding_is_ca(tmp_path: Path) -> None:
+    us = {"Symbol": "AAPL", "Market": "US", "Quantity": "5", "Average Cost": "150"}
+    ca = {**us, "Symbol": "RY", "Market": "CA"}
+    assert _td_cash_currency(_td_export(tmp_path, us, ca)) == "CAD"
+    assert _td_cash_currency(_td_export(tmp_path)) == "CAD"
+
+
+US_HOLDING = {"Symbol": "AAPL", "Market": "US", "Quantity": "5", "Average Cost": "150"}
+CA_HOLDING = {"Symbol": "RY", "Market": "CA", "Quantity": "10", "Average Cost": "120"}
+
+
+def test_cash_currency_override_changes_only_cash(tmp_path: Path) -> None:
+    path = _td_export(tmp_path, US_HOLDING, CA_HOLDING)
+    result = normalize(path, TDBroker(), cash_currency="usd")
+    assert [(h.symbol, h.currency) for h in result.holdings] == [
+        ("$CASH", "USD"),
+        ("AAPL", "USD"),
+        ("RY", "CAD"),
+    ]
+    assert result.cash_currency == "USD"
+    assert result.cash_overridden
+    assert "cash in USD (chosen)" in result.summary()
+
+
+def test_detected_cash_currency_is_reported(tmp_path: Path) -> None:
+    result = normalize(_td_export(tmp_path, US_HOLDING), TDBroker())
+    assert result.cash_currencies == ("CAD", "USD")
+    assert result.cash_currency == "USD"
+    assert not result.cash_overridden
+    assert "cash in USD (detected)" in result.summary()
+
+
+def test_cash_currency_override_is_checked(tmp_path: Path) -> None:
+    path = _td_export(tmp_path, US_HOLDING)
+    with pytest.raises(NormalizeError, match="one of CAD, USD"):
+        normalize(path, TDBroker(), cash_currency="EUR")
+    with pytest.raises(NormalizeError, match="cannot be overridden"):
+        normalize(EXAMPLE, ExampleBroker(), cash_currency="USD")
+
+
+def test_cli_cash_currency(tmp_path: Path) -> None:
+    path = _td_export(tmp_path, US_HOLDING)
+    output = tmp_path / "out.csv"
+    code = main([str(path), "-o", str(output), "--broker", "TD Broker", "--cash-currency", "CAD"])
+    assert code == 0
+    assert ",$CASH,100.00,,CAD" in output.read_text()
+    assert ",AAPL,5,150,USD" in output.read_text()
+    assert main([str(path), "-o", str(output), "--cash-currency", "EUR"]) == 2

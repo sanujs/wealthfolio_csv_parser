@@ -32,6 +32,7 @@ uv run pytest
 uv run wfnorm-gui                         # the window
 uv run wfnorm positions.csv               # writes positions_wealthfolio.csv
 uv run wfnorm positions.csv -o out.csv --broker "RBC Broker" --date 2025-01-31
+uv run wfnorm td.csv --cash-currency USD     # override the guessed cash currency
 uv run wfnorm --list-brokers
 ```
 
@@ -51,6 +52,12 @@ are left out of the output.
 holdings exports have none. A date found in the file is always used. When
 there is none, the date in the GUI's *Snapshot date* box (or `--date`) is
 used; it defaults to today, so change it if the export is older.
+
+**Cash currency.** Some exports (TD) do not say what currency the cash
+balance is in. wfnorm guesses: USD when every holding is on a US market,
+CAD otherwise. If the guess is wrong, pick the right one with the GUI's
+*Cash currency* buttons (or `--cash-currency USD`). This only changes the
+cash row; each holding always takes the currency of its market.
 
 ## Adding a broker
 

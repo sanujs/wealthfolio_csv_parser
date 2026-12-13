@@ -23,6 +23,11 @@ class BrokerParser(ABC):
     #: Shown in the GUI dropdown and accepted by `wfnorm --broker`.
     name: ClassVar[str]
 
+    #: Currencies the user may pick for the cash balance, for files that do
+    #: not state it (the parser still makes its own best guess). Leave empty
+    #: when the file states the cash currency, so it cannot be overridden.
+    cash_currencies: ClassVar[tuple[str, ...]] = ()
+
     @abstractmethod
     def detect(self, rows: Sequence[SourceRow]) -> bool:
         """Return True if this file looks like it came from this broker.
